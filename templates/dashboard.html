@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>家庭账本 - 首页</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="dashboard-page">
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="nav-title">🏠 家庭账本</span>
+        </div>
+        <div class="nav-user">
+            <span class="user-name">{{ username }}</span>
+            <button class="btn btn-icon" id="exportBtn" title="导出Excel">📊</button>
+            <button class="btn btn-icon" id="manageBillBtn" title="周期账单">🔄</button>
+            <button class="btn btn-icon" id="manageCategoryBtn" title="管理分类">⚙️</button>
+            <a href="/logout" class="btn btn-logout">退出</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="month-selector">
+            <button id="prevMonth" class="btn btn-sm">◀ 上月</button>
+            <span id="currentMonth" class="month-display"></span>
+            <button id="nextMonth" class="btn btn-sm">下月 ▶</button>
+        </div>
+
+        <div class="budget-card" id="budgetCard">
+            <div class="budget-header">
+                <span class="budget-title">💰 本月预算</span>
+                <button class="btn btn-text" id="setBudgetBtn">设置预算</button>
+            </div>
+            <div class="budget-progress-wrapper">
+                <div class="budget-progress">
+                    <div class="budget-progress-bar" id="budgetProgressBar"></div>
+                </div>
+                <div class="budget-info" id="budgetInfo">
+                    <span class="budget-spent">已支出 ¥0.00</span>
+                    <span class="budget-remaining">未设置预算</span>
+                </div>
+            </div>
+            <div class="budget-alert" id="budgetAlert" style="display: none;">
+                <span class="alert-icon">⚠️</span>
+                <span class="alert-text" id="alertText"></span>
+            </div>
+        </div>
+
+        <div class="stats-cards">
+            <div class="stat-card income">
+                <div class="stat-label">本月收入</div>
+                <div class="stat-value" id="totalIncome">¥0.00</div>
+            </div>
+            <div class="stat-card expense">
+                <div class="stat-label">本月支出</div>
+                <div class="stat-value" id="totalExpense">¥0.00</div>
+            </div>
+            <div class="stat-card balance">
+                <div class="stat-label">本月结余</div>
+                <div class="stat-value" id="totalBalance">¥0.00</div>
+            </div>
+        </div>
+
+        <div class="user-stats" id="userStats">
+        </div>
+
+        <div class="action-buttons">
+            <button class="btn btn-add" id="addRecordBtn">+ 记一笔</button>
+        </div>
+
+        <div class="dashboard-grid">
+            <div class="card chart-card">
+                <h3 class="card-title">📊 支出分类</h3>
+                <div class="chart-container" id="pieChartContainer">
+                    <canvas id="pieChart"></canvas>
+                    <div class="chart-empty" id="pieChartEmpty">
+                        <div class="empty-icon">📭</div>
+                        <div class="empty-text">本月暂无支出记录</div>
+                        <div class="empty-hint">点击上方"记一笔"开始记账</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card chart-card">
+                <h3 class="card-title">📈 收支趋势</h3>
+                <div class="chart-container">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="card records-card">
+            <h3 class="card-title">📝 记账记录</h3>
+            <div class="records-list" id="recordsList">
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="recordModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>记一笔</h3>
+                <button class="modal-close" id="closeModal">&times;</button>
+            </div>
+            
+            <div class="type-tabs">
+                <button class="tab-btn active" data-type="expense">支出</button>
+                <button class="tab-btn" data-type="income">收入</button>
+            </div>
+
+            <form id="recordForm">
+                <div class="form-group">
+                    <label>金额</label>
+                    <input type="number" id="amount" name="amount" step="0.01" min="0" required placeholder="请输入金额">
+                </div>
+
+                <div class="form-group">
+                    <label>分类</label>
+                    <div class="category-grid" id="categoryGrid">
+                    </div>
+                    <input type="hidden" id="category_id" name="category_id" required>
+                </div>
+
+                <div class="form-group">
+                    <label>备注（选填）</label>
+                    <input type="text" id="note" name="note" placeholder="添加备注...">
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-large">保存</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="budgetModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>💰 设置预算</h3>
+                <button class="modal-close" id="closeBudgetModal">&times;</button>
+            </div>
+            
+            <form id="budgetForm">
+                <div class="form-group">
+                    <label>月度总预算</label>
+                    <input type="number" id="budgetAmount" name="budgetAmount" step="0.01" min="0" required placeholder="请输入预算金额">
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-large">保存</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="billModal">
+        <div class="modal-content modal-wide">
+            <div class="modal-header">
+                <h3>🔄 周期账单</h3>
+                <button class="modal-close" id="closeBillModal">&times;</button>
+            </div>
+            
+            <div class="add-bill-section">
+                <button class="btn btn-primary" id="addBillBtn">+ 添加周期账单</button>
+            </div>
+
+            <div class="bill-list" id="billList">
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="billFormModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="billFormTitle">添加周期账单</h3>
+                <button class="modal-close" id="closeBillFormModal">&times;</button>
+            </div>
+            
+            <form id="billForm">
+                <input type="hidden" id="editBillId">
+                
+                <div class="form-group">
+                    <label>账单名称</label>
+                    <input type="text" id="billName" name="billName" required placeholder="例如：房租、水电费">
+                </div>
+
+                <div class="form-group">
+                    <label>金额</label>
+                    <input type="number" id="billAmount" name="billAmount" step="0.01" min="0" required placeholder="请输入金额">
+                </div>
+
+                <div class="form-group">
+                    <label>分类</label>
+                    <select id="billCategory" name="billCategory" required class="form-select">
+                        <option value="">请选择分类</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>每月扣款日期</label>
+                    <select id="billDay" name="billDay" required class="form-select">
+                        <option value="">请选择日期</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>开始日期</label>
+                    <input type="date" id="billStartDate" name="billStartDate" required>
+                </div>
+
+                <div class="form-group">
+                    <label>结束日期（选填，不填则永久有效）</label>
+                    <input type="date" id="billEndDate" name="billEndDate">
+                </div>
+
+                <div class="form-group">
+                    <label>备注（选填）</label>
+                    <input type="text" id="billNote" name="billNote" placeholder="添加备注...">
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="billActive" name="billActive" checked>
+                        <span>启用该账单</span>
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-large">保存</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="categoryModal">
+        <div class="modal-content modal-wide">
+            <div class="modal-header">
+                <h3>⚙️ 管理分类</h3>
+                <button class="modal-close" id="closeCategoryModal">&times;</button>
+            </div>
+            
+            <div class="type-tabs">
+                <button class="cat-tab-btn active" data-type="expense">支出分类</button>
+                <button class="cat-tab-btn" data-type="income">收入分类</button>
+            </div>
+
+            <div class="add-category-section">
+                <div class="add-category-form" id="addCategoryForm">
+                    <div class="icon-picker-wrapper">
+                        <button type="button" class="icon-selector" id="iconSelector">📁</button>
+                        <div class="icon-picker" id="iconPicker">
+                            <div class="icon-grid">
+                            </div>
+                        </div>
+                    </div>
+                    <input type="text" id="newCategoryName" placeholder="输入分类名称" class="category-name-input">
+                    <button type="button" class="btn btn-primary btn-add-cat" id="addCategoryBtn">+ 添加</button>
+                </div>
+            </div>
+
+            <div class="category-list-container" id="categoryListContainer">
+                <div class="category-list" id="categoryList">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="exportModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📊 导出Excel</h3>
+                <button class="modal-close" id="closeExportModal">&times;</button>
+            </div>
+            
+            <form id="exportForm">
+                <div class="form-group">
+                    <label>选择年度</label>
+                    <select id="exportYear" name="exportYear" required class="form-select">
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <div class="export-info">
+                        <span class="export-icon">📋</span>
+                        <div class="export-text">
+                            <div class="export-title">导出内容</div>
+                            <div class="export-desc">全年收支明细 + 年度统计汇总</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block btn-large">下载 Excel</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="invite-toast" id="inviteToast">
+        <div class="invite-content">
+            <span>邀请码：<strong id="inviteCodeDisplay"></strong></span>
+            <span class="invite-hint">让家人注册时输入此码加入账本</span>
+        </div>
+        <button class="invite-close" id="closeInvite">&times;</button>
+    </div>
+
+    <script>
+        let currentYear = new Date().getFullYear();
+        let currentMonth = new Date().getMonth() + 1;
+        let categories = { expense: [], income: [] };
+        let selectedCategoryId = null;
+        let selectedType = 'expense';
+        let selectedCatType = 'expense';
+        let selectedIcon = '📁';
+        let pieChart = null;
+        let trendChart = null;
+        let editingCategoryId = null;
+        let editingBillId = null;
+        let bills = [];
+
+        const emojis = ['📁', '🍜', '🛒', '🚗', '🎮', '💊', '📚', '🏠', '📱', '💸', 
+                        '💰', '🎁', '📈', '💵', '🍔', '☕', '🎬', '✈️', '💄', '🎯',
+                        '🏋️', '🎨', '📱', '💡', '🔧', '📦', '🌱', '🐾', '🎉', '💝'];
+
+        const colors = [
+            '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0',
+            '#9966FF', '#FF9F40', '#FF6384', '#C9CBCF',
+            '#E74C3C', '#3498DB', '#2ECC71', '#F39C12'
+        ];
+
+        function formatMonth(year, month) {
+            return `${year}年${month}月`;
+        }
+
+        function formatAmount(amount) {
+            return '¥' + amount.toFixed(2);
+        }
+
+        function updateMonthDisplay() {
+            document.getElementById('currentMonth').textContent = formatMonth(currentYear, currentMonth);
+        }
+
+        async function loadCategories() {
+            const response = await fetch('/api/categories');
+            categories = await response.json();
+            renderCategoryGrid();
+            populateCategorySelect();
+        }
+
+        function populateCategorySelect() {
+            const select = document.getElementById('billCategory');
+            select.innerHTML = '<option value="">请选择分类</option>';
+            categories.expense.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat.id;
+                option.textContent = `${cat.icon} ${cat.name}`;
+                select.appendChild(option);
+            });
+        }
+
+        function populateDaySelect() {
+            const select = document.getElementById('billDay');
+            select.innerHTML = '<option value="">请选择日期</option>';
+            for (let i = 1; i <= 31; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = `${i}日`;
+                select.appendChild(option);
+            }
+        }
+
+        function populateYearSelect() {
+            const select = document.getElementById('exportYear');
+            const currentY = new Date().getFullYear();
+            select.innerHTML = '';
+            for (let y = currentY; y >= currentY - 5; y--) {
+                const option = document.createElement('option');
+                option.value = y;
+                option.textContent = `${y}年`;
+                select.appendChild(option);
+            }
+        }
+
+        function renderCategoryGrid() {
+            const grid = document.getElementById('categoryGrid');
+            const cats = categories[selectedType];
+            grid.innerHTML = '';
+            
+            cats.forEach(cat => {
+                const btn = document.createElement('button');
+                btn.className = 'category-btn';
+                btn.innerHTML = `<span class="cat-icon">${cat.icon}</span><span class="cat-name">${cat.name}</span>`;
+                btn.onclick = () => selectCategory(cat.id, btn);
+                grid.appendChild(btn);
+            });
+        }
+
+        function selectCategory(id, btnElement) {
+            selectedCategoryId = id;
+            document.getElementById('category_id').value = id;
+            
+            document.querySelectorAll('.category-btn').forEach(b => {
+                b.classList.remove('selected');
+            });
+            btnElement.classList.add('selected');
+        }
+
+        async function loadBudget() {
+            const monthStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+            const response = await fetch(`/api/budget?month=${monthStr}`);
+            const data = await response.json();
+            
+            updateBudgetDisplay(data);
+        }
+
+        function updateBudgetDisplay(data) {
+            const progressBar = document.getElementById('budgetProgressBar');
+            const budgetInfo = document.getElementById('budgetInfo');
+            const budgetCard = document.getElementById('budgetCard');
+            const budgetAlert = document.getElementById('budgetAlert');
+            const alertText = document.getElementById('alertText');
+            
+            if (data.budget > 0) {
+                const percentage = Math.min(data.percentage, 150);
+                progressBar.style.width = `${percentage}%`;
+                
+                progressBar.className = 'budget-progress-bar';
+                if (data.status === 'danger') {
+                    progressBar.classList.add('danger');
+                    budgetCard.classList.add('danger');
+                    budgetAlert.style.display = 'flex';
+                    alertText.textContent = `⚠️ 预算已超支！已花 ${data.percentage}%`;
+                } else if (data.status === 'warning') {
+                    progressBar.classList.add('warning');
+                    budgetCard.classList.remove('danger');
+                    budgetAlert.style.display = 'flex';
+                    alertText.textContent = `⚠️ 预算已用 ${data.percentage}%，请控制开支`;
+                } else {
+                    progressBar.classList.add('normal');
+                    budgetCard.classList.remove('danger');
+                    budgetAlert.style.display = 'none';
+                }
+                
+                budgetInfo.innerHTML = `
+                    <span class="budget-spent">已支出 ${formatAmount(data.spent)}</span>
+                    <span class="budget-remaining">剩余 ${formatAmount(data.remaining)} / ${formatAmount(data.budget)}</span>
+                `;
+            } else {
+                progressBar.style.width = '0%';
+                progressBar.className = 'budget-progress-bar';
+                budgetCard.classList.remove('danger');
+                budgetAlert.style.display = 'none';
+                budgetInfo.innerHTML = `
+                    <span class="budget-spent">已支出 ${formatAmount(data.spent)}</span>
+                    <span class="budget-remaining">未设置预算</span>
+                `;
+            }
+        }
+
+        async function loadMonthlyStats() {
+            const monthStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+            const response = await fetch(`/api/stats/monthly?month=${monthStr}`);
+            const data = await response.json();
+            
+            document.getElementById('totalIncome').textContent = formatAmount(data.total_income);
+            document.getElementById('totalExpense').textContent = formatAmount(data.total_expense);
+            document.getElementById('totalBalance').textContent = formatAmount(data.total_income - data.total_expense);
+            
+            renderUserStats(data.user_expense);
+            renderPieChart(data.pie_data, data.has_expense);
+        }
+
+        function renderUserStats(userExpense) {
+            const container = document.getElementById('userStats');
+            const users = Object.keys(userExpense);
+            
+            if (users.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            let html = '<div class="user-stats-row">';
+            users.forEach((user, index) => {
+                const amount = userExpense[user];
+                const colorClass = index % 2 === 0 ? 'user-1' : 'user-2';
+                html += `
+                    <div class="user-stat-card ${colorClass}">
+                        <div class="user-avatar">${user.charAt(0)}</div>
+                        <div class="user-info">
+                            <div class="user-name">${user}</div>
+                            <div class="user-amount">${formatAmount(amount)}</div>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function renderPieChart(pieData, hasExpense) {
+            const ctx = document.getElementById('pieChart');
+            const emptyEl = document.getElementById('pieChartEmpty');
+            
+            if (pieChart) {
+                pieChart.destroy();
+            }
+
+            if (!hasExpense || pieData.length === 0) {
+                ctx.style.display = 'none';
+                emptyEl.style.display = 'flex';
+                return;
+            }
+
+            ctx.style.display = 'block';
+            emptyEl.style.display = 'none';
+
+            pieChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: pieData.map(d => d.name),
+                    datasets: [{
+                        data: pieData.map(d => d.value),
+                        backgroundColor: pieData.map((_, i) => colors[i % colors.length]),
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 15,
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const value = context.raw;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = ((value / total) * 100).toFixed(1);
+                                    return `${context.label}: ¥${value.toFixed(2)} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadTrendChart() {
+            const response = await fetch('/api/stats/trend');
+            const data = await response.json();
+            
+            const ctx = document.getElementById('trendChart').getContext('2d');
+            
+            if (trendChart) {
+                trendChart.destroy();
+            }
+
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(d => d.month),
+                    datasets: [
+                        {
+                            label: '支出',
+                            data: data.map(d => d.expense),
+                            borderColor: '#FF6384',
+                            backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: '收入',
+                            data: data.map(d => d.income),
+                            borderColor: '#4BC0C0',
+                            backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top'
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `${context.dataset.label}: ¥${context.raw.toFixed(2)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '¥' + value;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadRecords() {
+            const monthStr = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+            const response = await fetch(`/api/records?month=${monthStr}`);
+            const records = await response.json();
+            
+            const container = document.getElementById('recordsList');
+            
+            if (records.length === 0) {
+                container.innerHTML = '<div class="empty-state">暂无记账记录，点击上方"记一笔"开始记账</div>';
+                return;
+            }
+
+            let html = '';
+            records.forEach(record => {
+                const amountClass = record.type === 'expense' ? 'expense' : 'income';
+                const sign = record.type === 'expense' ? '-' : '+';
+                const recurringBadge = record.is_recurring ? '<span class="recurring-badge">🔄</span>' : '';
+                html += `
+                    <div class="record-item">
+                        <div class="record-left">
+                            <span class="record-icon">${record.category_icon}</span>
+                            <div class="record-info">
+                                <div class="record-category">${record.category} ${recurringBadge}</div>
+                                <div class="record-meta">${record.user} · ${record.created_at}</div>
+                                ${record.note ? `<div class="record-note">${record.note}</div>` : ''}
+                            </div>
+                        </div>
+                        <div class="record-right">
+                            <span class="record-amount ${amountClass}">${sign}${formatAmount(record.amount).slice(1)}</span>
+                            <button class="btn-delete" onclick="deleteRecord(${record.id})" title="删除">×</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        async function loadBills() {
+            const response = await fetch('/api/recurring-bills');
+            bills = await response.json();
+            renderBillList();
+        }
+
+        function renderBillList() {
+            const container = document.getElementById('billList');
+            
+            if (bills.length === 0) {
+                container.innerHTML = '<div class="empty-state">暂无周期账单，点击上方按钮添加</div>';
+                return;
+            }
+
+            let html = '';
+            bills.forEach(bill => {
+                const statusClass = bill.is_active ? 'active' : 'inactive';
+                const statusText = bill.is_active ? '已启用' : '已停用';
+                html += `
+                    <div class="bill-item ${statusClass}">
+                        <div class="bill-left">
+                            <span class="bill-icon">${bill.category_icon}</span>
+                            <div class="bill-info">
+                                <div class="bill-name">
+                                    ${bill.name}
+                                    <span class="bill-status ${statusClass}">${statusText}</span>
+                                </div>
+                                <div class="bill-meta">
+                                    每月${bill.day_of_month}日 · ${formatAmount(bill.amount)}
+                                </div>
+                                ${bill.note ? `<div class="bill-note">${bill.note}</div>` : ''}
+                            </div>
+                        </div>
+                        <div class="bill-right">
+                            <button class="btn-edit-cat" onclick="editBill(${bill.id})" title="编辑">✏️</button>
+                            <button class="btn-delete-cat" onclick="deleteBill(${bill.id})" title="删除">🗑️</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        async function deleteRecord(id) {
+            if (confirm('确定要删除这条记录吗？')) {
+                const response = await fetch(`/api/records/${id}`, { method: 'DELETE' });
+                if (response.ok) {
+                    refreshData();
+                }
+            }
+        }
+
+        async function deleteBill(id) {
+            if (confirm('确定要删除这个周期账单吗？')) {
+                const response = await fetch(`/api/recurring-bills/${id}`, { method: 'DELETE' });
+                if (response.ok) {
+                    await loadBills();
+                } else {
+                    const result = await response.json();
+                    alert(result.error || '删除失败');
+                }
+            }
+        }
+
+        function refreshData() {
+            loadMonthlyStats();
+            loadBudget();
+            loadRecords();
+        }
+
+        function openModal() {
+            document.getElementById('recordModal').classList.add('active');
+            selectedCategoryId = null;
+            document.getElementById('category_id').value = '';
+            document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('selected'));
+            document.getElementById('amount').value = '';
+            document.getElementById('note').value = '';
+        }
+
+        function closeModal() {
+            document.getElementById('recordModal').classList.remove('active');
+        }
+
+        function openBudgetModal() {
+            document.getElementById('budgetModal').classList.add('active');
+            document.getElementById('budgetAmount').value = '';
+        }
+
+        function closeBudgetModal() {
+            document.getElementById('budgetModal').classList.remove('active');
+        }
+
+        function openBillModal() {
+            document.getElementById('billModal').classList.add('active');
+            loadBills();
+        }
+
+        function closeBillModal() {
+            document.getElementById('billModal').classList.remove('active');
+        }
+
+        function openBillFormModal(isEdit = false) {
+            document.getElementById('billFormModal').classList.add('active');
+            document.getElementById('billFormTitle').textContent = isEdit ? '编辑周期账单' : '添加周期账单';
+            
+            if (!isEdit) {
+                editingBillId = null;
+                document.getElementById('billName').value = '';
+                document.getElementById('billAmount').value = '';
+                document.getElementById('billCategory').value = '';
+                document.getElementById('billDay').value = '';
+                document.getElementById('billStartDate').value = new Date().toISOString().split('T')[0];
+                document.getElementById('billEndDate').value = '';
+                document.getElementById('billNote').value = '';
+                document.getElementById('billActive').checked = true;
+            }
+            document.getElementById('editBillId').value = editingBillId || '';
+        }
+
+        function closeBillFormModal() {
+            document.getElementById('billFormModal').classList.remove('active');
+            editingBillId = null;
+        }
+
+        async function editBill(id) {
+            const bill = bills.find(b => b.id === id);
+            if (!bill) return;
+            
+            editingBillId = id;
+            openBillFormModal(true);
+            
+            document.getElementById('billName').value = bill.name;
+            document.getElementById('billAmount').value = bill.amount;
+            document.getElementById('billCategory').value = bill.category_id;
+            document.getElementById('billDay').value = bill.day_of_month;
+            document.getElementById('billStartDate').value = bill.start_date;
+            document.getElementById('billEndDate').value = bill.end_date || '';
+            document.getElementById('billNote').value = bill.note || '';
+            document.getElementById('billActive').checked = bill.is_active;
+        }
+
+        function openExportModal() {
+            document.getElementById('exportModal').classList.add('active');
+        }
+
+        function closeExportModal() {
+            document.getElementById('exportModal').classList.remove('active');
+        }
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                selectedType = this.dataset.type;
+                renderCategoryGrid();
+                selectedCategoryId = null;
+                document.getElementById('category_id').value = '';
+            });
+        });
+
+        document.getElementById('addRecordBtn').addEventListener('click', openModal);
+        document.getElementById('closeModal').addEventListener('click', closeModal);
+        document.getElementById('recordModal').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+
+        document.getElementById('setBudgetBtn').addEventListener('click', openBudgetModal);
+        document.getElementById('closeBudgetModal').addEventListener('click', closeBudgetModal);
+        document.getElementById('budgetModal').addEventListener('click', function(e) {
+            if (e.target === this) closeBudgetModal();
+        });
+
+        document.getElementById('manageBillBtn').addEventListener('click', openBillModal);
+        document.getElementById('closeBillModal').addEventListener('click', closeBillModal);
+        document.getElementById('billModal').addEventListener('click', function(e) {
+            if (e.target === this) closeBillModal();
+        });
+
+        document.getElementById('addBillBtn').addEventListener('click', function() {
+            populateCategorySelect();
+            openBillFormModal(false);
+        });
+        document.getElementById('closeBillFormModal').addEventListener('click', closeBillFormModal);
+        document.getElementById('billFormModal').addEventListener('click', function(e) {
+            if (e.target === this) closeBillFormModal();
+        });
+
+        document.getElementById('exportBtn').addEventListener('click', openExportModal);
+        document.getElementById('closeExportModal').addEventListener('click', closeExportModal);
+        document.getElementById('exportModal').addEventListener('click', function(e) {
+            if (e.target === this) closeExportModal();
+        });
+
+        document.getElementById('recordForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const categoryId = document.getElementById('category_id').value;
+            if (!categoryId) {
+                alert('请选择分类');
+                return;
+            }
+
+            const data = {
+                amount: parseFloat(document.getElementById('amount').value),
+                category_id: parseInt(categoryId),
+                note: document.getElementById('note').value
+            };
+
+            const response = await fetch('/api/records', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                closeModal();
+                refreshData();
+            } else {
+                const result = await response.json();
+                alert(result.error || '保存失败，请重试');
+            }
+        });
+
+        document.getElementById('budgetForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const amount = parseFloat(document.getElementById('budgetAmount').value);
+            if (amount < 0) {
+                alert('预算金额不能为负数');
+                return;
+            }
+
+            const data = {
+                amount: amount,
+                year: currentYear,
+                month: currentMonth
+            };
+
+            const response = await fetch('/api/budget', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+
+            if (response.ok) {
+                closeBudgetModal();
+                loadBudget();
+            } else {
+                const result = await response.json();
+                alert(result.error || '保存失败，请重试');
+            }
+        });
+
+        document.getElementById('billForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const editId = document.getElementById('editBillId').value;
+            const data = {
+                name: document.getElementById('billName').value.trim(),
+                amount: parseFloat(document.getElementById('billAmount').value),
+                category_id: parseInt(document.getElementById('billCategory').value),
+                day_of_month: parseInt(document.getElementById('billDay').value),
+                start_date: document.getElementById('billStartDate').value,
+                end_date: document.getElementById('billEndDate').value || null,
+                note: document.getElementById('billNote').value,
+                is_active: document.getElementById('billActive').checked
+            };
+
+            let response;
+            if (editId) {
+                response = await fetch(`/api/recurring-bills/${editId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+            } else {
+                response = await fetch('/api/recurring-bills', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+            }
+
+            if (response.ok) {
+                closeBillFormModal();
+                await loadBills();
+            } else {
+                const result = await response.json();
+                alert(result.error || '保存失败，请重试');
+            }
+        });
+
+        document.getElementById('exportForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const year = document.getElementById('exportYear').value;
+            window.location.href = `/api/export/excel?year=${year}`;
+            closeExportModal();
+        });
+
+        document.getElementById('prevMonth').addEventListener('click', function() {
+            currentMonth--;
+            if (currentMonth < 1) {
+                currentMonth = 12;
+                currentYear--;
+            }
+            updateMonthDisplay();
+            refreshData();
+        });
+
+        document.getElementById('nextMonth').addEventListener('click', function() {
+            currentMonth++;
+            if (currentMonth > 12) {
+                currentMonth = 1;
+                currentYear++;
+            }
+            updateMonthDisplay();
+            refreshData();
+        });
+
+        async function showInviteCode() {
+            const response = await fetch('/api/invite-code');
+            const data = await response.json();
+            document.getElementById('inviteCodeDisplay').textContent = data.invite_code;
+            document.getElementById('inviteToast').classList.add('show');
+        }
+
+        document.getElementById('closeInvite').addEventListener('click', function() {
+            document.getElementById('inviteToast').classList.remove('show');
+        });
+
+        function openCategoryModal() {
+            document.getElementById('categoryModal').classList.add('active');
+            selectedCatType = 'expense';
+            document.querySelectorAll('.cat-tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector('.cat-tab-btn[data-type="expense"]').classList.add('active');
+            renderCategoryList();
+            renderIconPicker();
+        }
+
+        function closeCategoryModal() {
+            document.getElementById('categoryModal').classList.remove('active');
+            editingCategoryId = null;
+            document.getElementById('newCategoryName').value = '';
+            selectedIcon = '📁';
+            document.getElementById('iconSelector').textContent = selectedIcon;
+        }
+
+        function renderIconPicker() {
+            const grid = document.querySelector('#iconPicker .icon-grid');
+            grid.innerHTML = '';
+            emojis.forEach(emoji => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'emoji-btn' + (emoji === selectedIcon ? ' selected' : '');
+                btn.textContent = emoji;
+                btn.onclick = () => {
+                    selectedIcon = emoji;
+                    document.getElementById('iconSelector').textContent = emoji;
+                    document.querySelectorAll('.emoji-btn').forEach(e => e.classList.remove('selected'));
+                    btn.classList.add('selected');
+                };
+                grid.appendChild(btn);
+            });
+        }
+
+        function renderCategoryList() {
+            const container = document.getElementById('categoryList');
+            const cats = categories[selectedCatType];
+            
+            if (cats.length === 0) {
+                container.innerHTML = '<div class="empty-state small">暂无分类，点击上方添加</div>';
+                return;
+            }
+
+            let html = '';
+            cats.forEach(cat => {
+                html += `
+                    <div class="category-item" data-id="${cat.id}">
+                        <div class="category-item-left">
+                            <span class="cat-icon-large">${cat.icon}</span>
+                            <span class="cat-name-large">${cat.name}</span>
+                        </div>
+                        <div class="category-item-right">
+                            <button class="btn-edit-cat" onclick="editCategory(${cat.id}, '${cat.name}', '${cat.icon}')" title="编辑">✏️</button>
+                            <button class="btn-delete-cat" onclick="deleteCategory(${cat.id})" title="删除">🗑️</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        document.querySelectorAll('.cat-tab-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.cat-tab-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                selectedCatType = this.dataset.type;
+                renderCategoryList();
+            });
+        });
+
+        document.getElementById('manageCategoryBtn').addEventListener('click', openCategoryModal);
+        document.getElementById('closeCategoryModal').addEventListener('click', closeCategoryModal);
+        document.getElementById('categoryModal').addEventListener('click', function(e) {
+            if (e.target === this) closeCategoryModal();
+        });
+
+        document.getElementById('iconSelector').addEventListener('click', function(e) {
+            e.stopPropagation();
+            const picker = document.getElementById('iconPicker');
+            picker.classList.toggle('show');
+        });
+
+        document.addEventListener('click', function(e) {
+            const picker = document.getElementById('iconPicker');
+            const selector = document.getElementById('iconSelector');
+            if (picker && !picker.contains(e.target) && !selector.contains(e.target)) {
+                picker.classList.remove('show');
+            }
+        });
+
+        document.getElementById('addCategoryBtn').addEventListener('click', async function() {
+            const name = document.getElementById('newCategoryName').value.trim();
+            
+            if (!name) {
+                alert('请输入分类名称');
+                return;
+            }
+
+            if (editingCategoryId) {
+                const response = await fetch(`/api/categories/${editingCategoryId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name, icon: selectedIcon })
+                });
+
+                if (response.ok) {
+                    editingCategoryId = null;
+                    document.getElementById('newCategoryName').value = '';
+                    selectedIcon = '📁';
+                    document.getElementById('iconSelector').textContent = selectedIcon;
+                    await loadCategories();
+                    renderCategoryList();
+                    renderCategoryGrid();
+                } else {
+                    const result = await response.json();
+                    alert(result.error || '更新失败');
+                }
+            } else {
+                const response = await fetch('/api/categories', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name, type: selectedCatType, icon: selectedIcon })
+                });
+
+                if (response.ok) {
+                    document.getElementById('newCategoryName').value = '';
+                    selectedIcon = '📁';
+                    document.getElementById('iconSelector').textContent = selectedIcon;
+                    await loadCategories();
+                    renderCategoryList();
+                    renderCategoryGrid();
+                } else {
+                    const result = await response.json();
+                    alert(result.error || '添加失败');
+                }
+            }
+        });
+
+        function editCategory(id, name, icon) {
+            editingCategoryId = id;
+            document.getElementById('newCategoryName').value = name;
+            selectedIcon = icon;
+            document.getElementById('iconSelector').textContent = icon;
+            renderIconPicker();
+        }
+
+        async function deleteCategory(id) {
+            if (!confirm('确定要删除这个分类吗？')) return;
+            
+            const response = await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+            
+            if (response.ok) {
+                await loadCategories();
+                renderCategoryList();
+                renderCategoryGrid();
+            } else {
+                const result = await response.json();
+                alert(result.error || '删除失败');
+            }
+        }
+
+        async function init() {
+            updateMonthDisplay();
+            populateDaySelect();
+            populateYearSelect();
+            await loadCategories();
+            await loadBudget();
+            await loadMonthlyStats();
+            await loadTrendChart();
+            await loadRecords();
+            
+            showInviteCode();
+        }
+
+        init();
+    </script>
+</body>
+</html>
